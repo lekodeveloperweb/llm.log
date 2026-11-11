@@ -195,6 +195,7 @@ Your app ──HTTPS_PROXY──▸ llm.log (127.0.0.1:9922)
 | Mistral | api.mistral.ai | Chat Completions |
 | Perplexity | api.perplexity.ai | Sonar, Chat Completions |
 | xAI | api.x.ai | Chat Completions |
+| Local | localhost / loopback IPs (any port) | Chat Completions |
 
 Providers and wire formats are extensible — see [Extending llm.log](docs/extending.md).
 

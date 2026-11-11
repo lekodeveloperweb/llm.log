@@ -2,7 +2,8 @@ package provider
 
 import "github.com/lanesket/llm.log/internal/provider/wire"
 
-// Provider maps a domain to its supported API formats.
+// Provider describes an API and its supported wire formats. Providers may be
+// selected by registered host or dynamically by the proxy.
 // Formats are listed most-specific first; the last one is the default fallback.
 type Provider interface {
 	Name() string

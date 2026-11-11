@@ -3,7 +3,8 @@
 ## Architecture
 
 ```
-provider/           — maps domains to wire formats
+provider/           — maps registered provider hosts to wire formats
+                     loopback Chat Completions requests are detected dynamically as "local"
   groq.go             "api.groq.com" → wire.ChatCompletions
   deepseek.go         "api.deepseek.com" → wire.DeepSeekChatCompletions
   ...
@@ -14,7 +15,7 @@ provider/           — maps domains to wire formats
     ...
 ```
 
-The proxy auto-discovers providers via `init()` → `Register()`. No wiring needed elsewhere.
+The proxy auto-discovers registered providers via `init()` → `Register()`. The shared `local` provider is selected dynamically from loopback host and request path.
 
 ## Adding a provider
 
@@ -23,8 +24,13 @@ The proxy auto-discovers providers via `init()` → `Register()`. No wiring need
 Most providers use the standard Chat Completions format. One file, ~13 lines.
 
 1. Check the provider's API docs — confirm it uses `/chat/completions` with standard `usage` fields (`prompt_tokens`, `completion_tokens`)
-2. Create `internal/provider/<name>.go` — see `groq.go` as the simplest example
-3. Add a test case to `TestAllProviders_Registration` in `providers_test.go`
+2. Create `internal/provider/<name>.go` — see `groq.go` as the simplest example.
+   Local OpenAI-compatible servers do not need separate registrations: requests
+   to a loopback host (`localhost`, `127.0.0.0/8`, or `::1`) whose path ends in
+   `/v1/chat/completions` are classified as `local` on any port. HTTPS loopback
+   connections are MITM'd so the proxy can inspect the path; only matching
+   chat-completion requests are logged.
+3. Add a test case to `TestAllProviders_Registration` in `providers_test.go` and a proxy test for host/path resolution.
 4. Add the provider to the table in `README.md`
 
 That's it. The `init()` call registers the domain, the proxy picks it up automatically.

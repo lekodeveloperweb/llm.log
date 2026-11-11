@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -58,10 +59,11 @@ func New(addr, dataDir string, store storage.Store, price PriceLookup) (*Proxy, 
 	// Set CA for MITM cert generation
 	goproxy.GoproxyCa = tlsCert
 
-	// MITM for provider domains, passthrough for everything else
+	// MITM provider domains and loopback hosts (to inspect local API paths);
+	// pass through all other hosts.
 	gp.OnRequest().HandleConnectFunc(
 		func(host string, ctx *goproxy.ProxyCtx) (*goproxy.ConnectAction, string) {
-			if _, ok := provider.Lookup(hostWithoutPort(host)); ok {
+			if _, ok := providerForHost(host); ok || isLoopbackHost(host) {
 				return goproxy.MitmConnect, host
 			}
 			return goproxy.OkConnect, host
@@ -80,7 +82,7 @@ func New(addr, dataDir string, store storage.Store, price PriceLookup) (*Proxy, 
 	go p.runBatcher()
 
 	isProvider := goproxy.ReqConditionFunc(func(req *http.Request, ctx *goproxy.ProxyCtx) bool {
-		_, ok := provider.Lookup(hostWithoutPort(req.URL.Host))
+		_, ok := providerForRequest(req.URL.Host, req.URL.Path)
 		return ok
 	})
 
@@ -207,7 +209,7 @@ func (p *Proxy) runBatcher() {
 }
 
 func (p *Proxy) onRequest(req *http.Request, ctx *goproxy.ProxyCtx) (*http.Request, *http.Response) {
-	prov, ok := provider.Lookup(hostWithoutPort(req.URL.Host))
+	prov, ok := providerForRequest(req.URL.Host, req.URL.Path)
 	if !ok {
 		return req, nil
 	}
@@ -515,9 +517,45 @@ func extractModelFromRequest(body []byte) string {
 	return ""
 }
 
+// providerForHost checks the full authority first, then falls back to
+// hostname-only registrations for providers on their default ports.
+func providerForHost(host string) (provider.Provider, bool) {
+	if p, ok := provider.Lookup(host); ok {
+		return p, true
+	}
+	return provider.Lookup(hostWithoutPort(host))
+}
+
+// providerForRequest also recognizes OpenAI-compatible chat requests sent to
+// loopback addresses, without requiring a provider registration per port.
+func providerForRequest(host, path string) (provider.Provider, bool) {
+	if p, ok := providerForHost(host); ok {
+		return p, true
+	}
+	if isLoopbackHost(host) && isLocalChatCompletionsPath(path) {
+		return provider.Local, true
+	}
+	return nil, false
+}
+
+func isLoopbackHost(host string) bool {
+	host = hostWithoutPort(host)
+	host = strings.TrimPrefix(strings.TrimSuffix(host, "]"), "[")
+	if strings.EqualFold(host, "localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
+}
+
+func isLocalChatCompletionsPath(path string) bool {
+	path = strings.TrimSuffix(path, "/")
+	return strings.HasSuffix(path, "/v1/chat/completions")
+}
+
 func hostWithoutPort(host string) string {
-	if i := strings.LastIndex(host, ":"); i != -1 {
-		return host[:i]
+	if parsedHost, _, err := net.SplitHostPort(host); err == nil {
+		return parsedHost
 	}
 	return host
 }

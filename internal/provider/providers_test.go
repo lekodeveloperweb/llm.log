@@ -35,6 +35,15 @@ func TestAllProviders_Registration(t *testing.T) {
 	}
 }
 
+func TestLocalProvider_ResolveFormat(t *testing.T) {
+	if Local.Name() != "local" {
+		t.Fatalf("Local.Name() = %q, want local", Local.Name())
+	}
+	if got := ResolveFormat(Local, "/v1/chat/completions"); got != wire.ChatCompletions {
+		t.Errorf("ResolveFormat(Local, /v1/chat/completions) = %T, want ChatCompletions", got)
+	}
+}
+
 func TestChatCompletionsProviders_ResolveFormat(t *testing.T) {
 	tests := []struct {
 		domain string
