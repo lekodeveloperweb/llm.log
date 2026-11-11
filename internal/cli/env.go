@@ -58,6 +58,8 @@ func proxyEnvVars() []envVar {
 	bundlePath := caBundlePath(dir)
 
 	vars := []envVar{
+		{"HTTP_PROXY", proxyURL},
+		{"http_proxy", proxyURL}, // POSIX lowercase (curl, wget, some Ruby/Python)
 		{"HTTPS_PROXY", proxyURL},
 		{"https_proxy", proxyURL},         // POSIX lowercase (curl, wget, some Ruby/Python)
 		{"NODE_EXTRA_CA_CERTS", certPath}, // Node.js (additive — does not replace system CAs)

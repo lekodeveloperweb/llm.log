@@ -53,7 +53,7 @@ var startCmd = &cobra.Command{
 		activateSystemProxy()
 
 		fmt.Printf("Started llm-log daemon (PID %d) on %s\n", pid, proxyAddr)
-		fmt.Println("HTTPS_PROXY is now active for new terminals and apps")
+		fmt.Println("HTTP_PROXY and HTTPS_PROXY are now active for new terminals and apps")
 		return nil
 	},
 }

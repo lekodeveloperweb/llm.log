@@ -43,7 +43,7 @@ A lightweight local proxy for LLM observability. It sits between your apps and L
 
 Not as heavy as enterprise platforms (Langfuse, Helicone, etc.) that need Docker, databases, and cloud accounts. Not as limited as log parsers (ccusage, tokscale) that only show token counts. llm.log gives you **full prompt/response capture with cost tracking** in a single binary you can install in seconds.
 
-- **Zero code changes** — works via `HTTPS_PROXY`, picked up by most apps automatically
+- **Zero code changes** — works via standard `HTTP_PROXY` / `HTTPS_PROXY` variables, picked up by most apps automatically
 - **Full request/response capture** — every prompt and response stored, searchable, exportable
 - **Real costs** — auto-updated pricing for 800+ models, cache token breakdowns
 - **All major providers** — OpenAI, Anthropic, OpenRouter, Groq, DeepSeek, Mistral, and [more](#providers-and-formats)
@@ -84,6 +84,12 @@ After setup, **open a new terminal** (or run `source ~/.zshrc`) — then every L
 > **Note:** llm.log intercepts requests that go directly from your machine to LLM APIs.
 > Tools that route through their own servers (Cursor Pro, VS Code Copilot with built-in subscription) won't be logged.
 > If the tool supports your own API key, requests go directly to the provider and llm.log captures them.
+
+### Local OpenAI-compatible models
+
+Local model servers commonly expose plain HTTP endpoints. After `llm-log start`, open a new terminal (or run `eval "$(llm-log env)"`) and restart your client. `llm.log` sets both `HTTP_PROXY` and `HTTPS_PROXY`, so requests to loopback `/v1/chat/completions` endpoints can be recorded as **Local**.
+
+If your client sets `NO_PROXY` or `no_proxy` to include the local model host (often `localhost` or `127.0.0.1`), it will bypass the proxy. Remove that host from the client's bypass list; the client must also honor standard proxy environment variables or be configured to use `http://127.0.0.1:9922`.
 
 ## Web UI
 
@@ -169,15 +175,15 @@ Supported durations: `7d`, `30d`, `6m`, `1y`.
 ## How it Works
 
 ```
-Your app ──HTTPS_PROXY──▸ llm.log (127.0.0.1:9922)
+Your app ──HTTP_PROXY / HTTPS_PROXY──▸ llm.log (127.0.0.1:9922)
                               │
                               ├─ LLM provider? ──▸ MITM ──▸ parse usage ──▸ SQLite
                               └─ Other?         ──▸ tunnel through (no interception)
 ```
 
 1. `llm-log setup` generates a CA certificate and adds it to your system trust store
-2. `llm-log start` launches a daemon and sets `HTTPS_PROXY` + CA env vars for all major tools
-3. The proxy MITMs only known LLM domains — everything else tunnels untouched
+2. `llm-log start` launches a daemon and sets `HTTP_PROXY`, `HTTPS_PROXY` + CA env vars for all major tools
+3. The proxy intercepts known provider domains and matching loopback requests — other traffic passes through without inspection
 4. Streaming responses are tee'd — client gets data in real-time, proxy parses accumulated result
 5. Costs are calculated from auto-updated pricing data (780+ models)
 

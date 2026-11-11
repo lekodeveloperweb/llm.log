@@ -60,6 +60,18 @@ Current sources: `cc:sub` (Claude Code subscription), `cc:key` (Claude Code API 
 
 To add a new one, edit `detectSource` in `internal/proxy/proxy.go`. To find the User-Agent of a tool, check the proxy logs while using it.
 
+## Using a local OpenAI-compatible model
+
+Run `llm-log start`, then open a new terminal or load the proxy variables into the current one:
+
+```bash
+eval "$(llm-log env)"
+```
+
+Configure your client with the local server's OpenAI-compatible base URL (for example, `http://localhost:11434/v1`). llm.log now sets both `HTTP_PROXY` and `HTTPS_PROXY`; the local request is recognized when it targets a loopback address and its path ends in `/v1/chat/completions`.
+
+If the client has `NO_PROXY` or `no_proxy` configured to bypass `localhost`, `127.0.0.1`, or `::1`, remove the relevant host from that client's bypass list. Also restart clients that were already running when the proxy was started.
+
 ## Testing
 
 ```bash
