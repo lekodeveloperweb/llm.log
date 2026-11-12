@@ -2,8 +2,10 @@ package cli
 
 import (
 	"fmt"
+	"log"
 
 	"github.com/lanesket/llm.log/internal/pricing"
+	"github.com/lanesket/llm.log/internal/storage"
 	"github.com/spf13/cobra"
 )
 
@@ -15,10 +17,28 @@ var updatePricesCmd = &cobra.Command{
 	Use:   "update-prices",
 	Short: "Update pricing data from upstream",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		db := pricing.NewDB(DataDir())
+		dir := DataDir()
+
+		db := pricing.NewDB(dir)
 		if err := db.Update(); err != nil {
 			return err
 		}
+
+		store, err := storage.Open(dir)
+		if err != nil {
+			return fmt.Errorf("open storage: %w", err)
+		}
+		defer store.Close()
+
+		updated, err := db.BackfillCosts(store)
+		if err != nil {
+			log.Printf("warning: backfill failed: %v", err)
+		} else if updated > 0 {
+			fmt.Printf("Repriced %d past requests with new pricing data.\n", updated)
+		} else {
+			fmt.Println("No past requests needed repricing.")
+		}
+
 		fmt.Println("Pricing data updated.")
 		return nil
 	},
