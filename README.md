@@ -97,10 +97,10 @@ If your client sets `NO_PROXY` or `no_proxy` to include the local model host (of
 llm-log ui   # opens http://localhost:9923
 ```
 
-| Page | What it shows |
-|------|---------------|
-| **Dashboard** | Real-time metrics, contribution heatmap, area charts, provider breakdown, top models |
-| **Requests** | Paginated table with sorting, filters, search. Click a row to see full detail with copyable values |
+| Page          | What it shows                                                                                                                                                           |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Dashboard** | Real-time metrics, contribution heatmap, area charts, provider breakdown, top models                                                                                    |
+| **Requests**  | Paginated table with sorting, filters, search. Click a row to see full detail with copyable values                                                                      |
 | **Analytics** | Tabbed sections — Cost (over time, cumulative, by provider, distribution, top expensive), Tokens (over time, avg/model, cache hit rate), Performance (latency, heatmap) |
 
 ## TUI Dashboard
@@ -109,12 +109,12 @@ llm-log ui   # opens http://localhost:9923
 llm-log dashboard   # or: llm-log dash
 ```
 
-| Tab | What it shows |
-|-----|---------------|
+| Tab          | What it shows                                                                                                   |
+| ------------ | --------------------------------------------------------------------------------------------------------------- |
 | **Overview** | Total spend, request count, cache hit rate, interactive contribution heatmap with per-day breakdown, top models |
-| **Chart** | Cumulative cost, requests, tokens, cache hit rate over time |
-| **Cost** | Breakdown by provider/model with percentages, latency, bars |
-| **Requests** | Browse requests, inspect full prompt/response JSON |
+| **Chart**    | Cumulative cost, requests, tokens, cache hit rate over time                                                     |
+| **Cost**     | Breakdown by provider/model with percentages, latency, bars                                                     |
+| **Requests** | Browse requests, inspect full prompt/response JSON                                                              |
 
 **Keys:** `1-4` tabs · `tab` switch · `hjkl`/arrows navigate · `p` period · `s` source · `f` provider · `m` model/provider · `enter` detail · `c/p/r` copy · `e` export · `?` help · `q` quit
 
@@ -145,16 +145,16 @@ llm-log export -s cc:sub --provider anthropic      # filtered
 llm-log export --with-bodies -p today     # include request/response bodies
 ```
 
-| Flag | Description | Default |
-|------|-------------|---------|
-| `-f, --format` | Output format: `csv`, `json`, `jsonl` | `csv` |
-| `-p, --period` | Period: `today`, `week`, `month`, `all` | `month` |
-| `--from` | Start date (`YYYY-MM-DD`) | — |
-| `--to` | End date (`YYYY-MM-DD`) | — |
-| `-s, --source` | Filter by source | all |
-| `--provider` | Filter by provider | all |
-| `-o, --output` | Output file (default: stdout) | stdout |
-| `--with-bodies` | Include request/response bodies | `false` |
+| Flag            | Description                             | Default |
+| --------------- | --------------------------------------- | ------- |
+| `-f, --format`  | Output format: `csv`, `json`, `jsonl`   | `csv`   |
+| `-p, --period`  | Period: `today`, `week`, `month`, `all` | `month` |
+| `--from`        | Start date (`YYYY-MM-DD`)               | —       |
+| `--to`          | End date (`YYYY-MM-DD`)                 | —       |
+| `-s, --source`  | Filter by source                        | all     |
+| `--provider`    | Filter by provider                      | all     |
+| `-o, --output`  | Output file (default: stdout)           | stdout  |
+| `--with-bodies` | Include request/response bodies         | `false` |
 
 `--from`/`--to` override `--period` when both are provided.
 
@@ -189,35 +189,59 @@ Your app ──HTTP_PROXY / HTTPS_PROXY──▸ llm.log (127.0.0.1:9922)
 
 ### Providers and formats
 
-| Provider | Domain | API formats |
-|----------|--------|-------------|
-| OpenAI | api.openai.com | Chat Completions, Responses API |
-| Anthropic | api.anthropic.com | Anthropic Messages |
-| OpenRouter | openrouter.ai | All three |
-| Groq | api.groq.com | Chat Completions |
-| Together AI | api.together.xyz | Chat Completions |
-| Fireworks | api.fireworks.ai | Chat Completions |
-| DeepSeek | api.deepseek.com | Chat Completions (custom cache tokens) |
-| Mistral | api.mistral.ai | Chat Completions |
-| Perplexity | api.perplexity.ai | Sonar, Chat Completions |
-| xAI | api.x.ai | Chat Completions |
-| Local | localhost / loopback IPs (any port) | Chat Completions |
+| Provider    | Domain                              | API formats                            |
+| ----------- | ----------------------------------- | -------------------------------------- |
+| OpenAI      | api.openai.com                      | Chat Completions, Responses API        |
+| Anthropic   | api.anthropic.com                   | Anthropic Messages                     |
+| OpenRouter  | openrouter.ai                       | All three                              |
+| Groq        | api.groq.com                        | Chat Completions                       |
+| Together AI | api.together.xyz                    | Chat Completions                       |
+| Fireworks   | api.fireworks.ai                    | Chat Completions                       |
+| DeepSeek    | api.deepseek.com                    | Chat Completions (custom cache tokens) |
+| Mistral     | api.mistral.ai                      | Chat Completions                       |
+| Perplexity  | api.perplexity.ai                   | Sonar, Chat Completions                |
+| xAI         | api.x.ai                            | Chat Completions                       |
+| Local       | localhost / loopback IPs (any port) | Chat Completions                       |
 
 Providers and wire formats are extensible — see [Extending llm.log](docs/extending.md).
 
 ### Proxy activation
 
-| Mechanism | Scope | Platform |
-|-----------|-------|----------|
-| `~/.llm.log/env` | New terminal sessions | macOS, Linux |
-| `launchctl setenv` | GUI apps from Dock | macOS |
-| `systemctl --user` | GUI apps from menu | Linux (systemd) |
+| Mechanism          | Scope                 | Platform        |
+| ------------------ | --------------------- | --------------- |
+| `~/.llm.log/env`   | New terminal sessions | macOS, Linux    |
+| `launchctl setenv` | GUI apps from Dock    | macOS           |
+| `systemctl --user` | GUI apps from menu    | Linux (systemd) |
 
 CA trust is configured for Node.js, Python, curl, Go, and Ruby via `NODE_EXTRA_CA_CERTS`, `SSL_CERT_FILE`, `REQUESTS_CA_BUNDLE`, and `CURL_CA_BUNDLE`.
 
 ### Data storage
 
 Everything in `~/.llm.log/` — SQLite (WAL mode), CA cert, cached pricing, env file, PID. Request/response bodies are gzip-compressed in a separate table.
+
+### Pricing overrides
+
+Pricing data is fetched from [pydantic/genai-prices](https://github.com/pydantic/genai-prices) and cached in `~/.llm.log/prices.json`. To add or override prices for local or unsupported models, create `~/.llm.log/prices.patch.yaml`:
+
+```yaml
+models:
+  beamster/Qwen3.8-Flash-Next-Sushi-STQ-2.75bpw:
+    input_mtok: 0.15
+    output_mtok: 0.45
+    cache_read_mtok: 0.016
+    cache_write_mtok: 0.20
+  qwen3.6-35b-a3b:
+    input_mtok: 0.10
+    output_mtok: 0.89
+    cache_read_mtok: 0.035
+  gpt-oss-20b-MXFP4-Q8:
+    input_mtok: 0.03
+    output_mtok: 0.14
+```
+
+Fields are per-MTok in USD. Optional fields default to `0`: `cache_read_mtok`, `cache_write_mtok`, `input_audio_mtok`, `output_audio_mtok`. Model IDs may include a vendor prefix (e.g. `beamster/Qwen3.8-...`). Patch prices are merged after every upstream fetch or cache load — existing entries are never overwritten.
+
+Run `llm-log update-prices` to apply the patch immediately, or wait for the hourly auto-update.
 
 ## License
 
