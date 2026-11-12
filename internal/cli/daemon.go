@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/lanesket/llm.log/internal/backfill"
 	"github.com/lanesket/llm.log/internal/daemon"
 	"github.com/lanesket/llm.log/internal/format"
 	"github.com/lanesket/llm.log/internal/pricing"
@@ -184,7 +185,22 @@ var runCmd = &cobra.Command{
 
 		// Load pricing from cache (instant), fetch update in background
 		priceDB := pricing.NewDB(dir)
-		go priceDB.UpdateIfStale()
+		go func() {
+			priceDB.UpdateIfStale()
+			// Repair records saved by an older build that lost usage (e.g.
+			// SSE streamed under a generic Content-Type), then reprice rows
+			// whose cost is still NULL with the freshest prices.
+			if n, err := backfill.Run(store, priceDB); err != nil {
+				log.Printf("warning: usage backfill failed: %v", err)
+			} else if n > 0 {
+				log.Printf("backfilled token usage for %d past requests", n)
+			}
+			if n, err := priceDB.BackfillCosts(store); err != nil {
+				log.Printf("warning: cost backfill failed: %v", err)
+			} else if n > 0 {
+				log.Printf("repriced %d past requests with new pricing data", n)
+			}
+		}()
 		priceDB.StartAutoUpdate()
 
 		// Create proxy

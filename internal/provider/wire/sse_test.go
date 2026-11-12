@@ -1,8 +1,28 @@
-package proxy
+package wire
 
 import (
 	"testing"
 )
+
+func TestLooksLikeSSE(t *testing.T) {
+	cases := []struct {
+		body string
+		want bool
+	}{
+		{"event: response.created\ndata: {}\n\n", true},
+		{"data: {\"choices\":[]}\n\n", true},
+		{"\n\ndata: x", true},
+		{`{"id":"resp_1","usage":{}}`, false},
+		{`[1,2]`, false},
+		{"datagram: nope", false},
+		{"", false},
+	}
+	for _, c := range cases {
+		if got := LooksLikeSSE([]byte(c.body)); got != c.want {
+			t.Errorf("LooksLikeSSE(%q) = %v, want %v", c.body, got, c.want)
+		}
+	}
+}
 
 func TestParseSSE(t *testing.T) {
 	raw := []byte("event: message_start\ndata: {\"type\":\"message_start\"}\n\nevent: content_block_delta\ndata: {\"delta\":{}}\n\ndata: [DONE]\n\n")
@@ -81,5 +101,28 @@ func TestParseSSE_IgnoresComments(t *testing.T) {
 	}
 	if string(events[0].Data) != "hello" {
 		t.Errorf("data = %q, want hello", events[0].Data)
+	}
+}
+
+// TestParseSSE_LongDataLine guards the bufio.Scanner default 64KB token limit.
+// OpenAI Responses API embeds the full system prompt inside the
+// response.created event (100KB+ single lines); parsing must not bail out.
+func TestParseSSE_LongDataLine(t *testing.T) {
+	big := make([]byte, 200*1024)
+	for i := range big {
+		big[i] = 'x'
+	}
+	raw := []byte("event: response.created\ndata: {\"instructions\":" + string(big) + "}\n\n" +
+		"event: response.completed\ndata: {\"usage\":{}}\n\n")
+
+	events := ParseSSE(raw)
+	if len(events) != 2 {
+		t.Fatalf("got %d events, want 2 (scanner must handle 200KB data lines)", len(events))
+	}
+	if events[0].Event != "response.created" {
+		t.Errorf("event[0].Event = %q, want response.created", events[0].Event)
+	}
+	if len(events[0].Data) != len(big)+17 {
+		t.Errorf("event[0].Data len = %d, want %d", len(events[0].Data), len(big)+17)
 	}
 }

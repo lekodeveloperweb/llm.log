@@ -32,6 +32,12 @@ func (m *mockBackfiller) UpdateCost(id int64, cost float64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.updated[id] = cost
+	for i := range m.records {
+		if m.records[i].ID == id {
+			c := cost
+			m.records[i].TotalCost = &c
+		}
+	}
 	return nil
 }
 

@@ -255,14 +255,7 @@ func (p *Proxy) onResponse(resp *http.Response, ctx *goproxy.ProxyCtx) *http.Res
 		resp.Body = &teeReadCloser{
 			rc: resp.Body,
 			done: func(raw []byte) {
-				events := ParseSSE(raw)
-				result, err := state.format.ParseStream(events)
-				if err != nil {
-					log.Printf("parse error (%s): %v", state.provider.Name(), err)
-					p.save(state, statusCode, true, &wire.Result{ResponseBody: raw})
-					return
-				}
-				p.save(state, statusCode, true, result)
+				p.parseSSEBody(state, statusCode, raw)
 			},
 		}
 		return resp
@@ -277,15 +270,50 @@ func (p *Proxy) onResponse(resp *http.Response, ctx *goproxy.ProxyCtx) *http.Res
 	}
 	resp.Body = io.NopCloser(bytes.NewReader(body))
 
+	p.parseBuffered(state, resp.StatusCode, body)
+
+	return resp
+}
+
+// parseBuffered parses an already fully-read response body. Bodies that look
+// like SSE are routed to ParseStream even when the response declared a generic
+// Content-Type: OpenAI's /v1/responses streams do this, and parsing them as
+// plain JSON would silently record zero tokens.
+func (p *Proxy) parseBuffered(state *requestState, statusCode int, body []byte) {
+	if wire.LooksLikeSSE(body) {
+		p.parseSSEBody(state, statusCode, body)
+		return
+	}
 	result, err := state.format.Parse(body)
 	if err != nil {
 		log.Printf("parse error (%s): %v", state.provider.Name(), err)
-		p.save(state, resp.StatusCode, false, &wire.Result{ResponseBody: body})
-		return resp
+		p.save(state, statusCode, false, &wire.Result{ResponseBody: body})
+		return
 	}
-	p.save(state, resp.StatusCode, false, result)
+	p.save(state, statusCode, false, result)
+}
 
-	return resp
+// parseSSEBody parses a buffered SSE payload with the format's stream parser.
+func (p *Proxy) parseSSEBody(state *requestState, statusCode int, raw []byte) {
+	events := wire.ParseSSE(raw)
+	result, err := state.format.ParseStream(events)
+	if err != nil {
+		log.Printf("parse error (%s): %v", state.provider.Name(), err)
+		p.save(state, statusCode, true, &wire.Result{ResponseBody: raw})
+		return
+	}
+	p.save(state, statusCode, true, result)
+}
+
+// looksLikeSSE reports whether a response body starts with an SSE field line
+// ("data:" or "event:"). JSON bodies start with '{' or '[', so sniffing the
+// first non-whitespace bytes is unambiguous.
+func looksLikeSSE(body []byte) bool {
+	s := body
+	for len(s) > 0 && (s[0] == ' ' || s[0] == '\t' || s[0] == '\r' || s[0] == '\n') {
+		s = s[1:]
+	}
+	return bytes.HasPrefix(s, []byte("data:")) || bytes.HasPrefix(s, []byte("event:"))
 }
 
 func (p *Proxy) save(state *requestState, statusCode int, streaming bool, result *wire.Result) {

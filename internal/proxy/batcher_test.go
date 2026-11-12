@@ -65,8 +65,10 @@ func (m *mockStore) Vacuum() error                          { return nil }
 func (m *mockStore) ListWithNullCosts(_ storage.ListFilter) ([]storage.Record, error) {
 	return nil, nil
 }
-func (m *mockStore) UpdateCost(_ int64, _ float64) error { return nil }
-func (m *mockStore) Close() error                        { return nil }
+func (m *mockStore) UpdateCost(_ int64, _ float64) error                   { return nil }
+func (m *mockStore) ListUnparsed(_ int64, _ int) ([]storage.Record, error) { return nil, nil }
+func (m *mockStore) UpdateUsage(_ int64, _ storage.UsageUpdate) error      { return nil }
+func (m *mockStore) Close() error                                          { return nil }
 
 func (m *mockStore) count() int {
 	m.mu.Lock()

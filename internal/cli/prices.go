@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/lanesket/llm.log/internal/backfill"
 	"github.com/lanesket/llm.log/internal/pricing"
 	"github.com/lanesket/llm.log/internal/storage"
 	"github.com/spf13/cobra"
@@ -29,6 +30,12 @@ var updatePricesCmd = &cobra.Command{
 			return fmt.Errorf("open storage: %w", err)
 		}
 		defer store.Close()
+
+		if n, err := backfill.Run(store, db); err != nil {
+			log.Printf("warning: usage backfill failed: %v", err)
+		} else if n > 0 {
+			fmt.Printf("Recovered token usage for %d past requests.\n", n)
+		}
 
 		updated, err := db.BackfillCosts(store)
 		if err != nil {

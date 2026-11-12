@@ -62,6 +62,7 @@ Different wire format: implement `wire.Format` interface. See `wire/anthropic_me
 
 - Loopback requests to `/v1/chat/completions` are auto-detected as `local` provider — no registration needed.
 - Streaming responses are `tee`'d: client gets data in real-time, proxy accumulates for parsing.
+- Responses are parsed as SSE when the `Content-Type` is `text/event-stream` **or** the body sniffs as SSE (starts with `event:`/`data:`). OpenAI `/v1/responses` streams under a generic content type.
 - The proxy never blocks requests. Records queue into a buffered channel (512) and flush in batches of 50 / 200ms.
 - If the save queue fills, the record is dropped (logged). The batcher retries up to 3 times with exponential backoff.
 - New or restarted apps are required to pick up proxy env vars — the proxy isn't system-wide.

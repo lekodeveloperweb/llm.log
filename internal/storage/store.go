@@ -251,5 +251,10 @@ type Store interface {
 	ListWithNullCosts(f ListFilter) ([]Record, error)
 	// UpdateCost sets the total_cost for a single record.
 	UpdateCost(id int64, cost float64) error
+	// ListUnparsed returns zero-usage records that still have stored response
+	// bodies (for usage backfill).
+	ListUnparsed(afterID int64, limit int) ([]Record, error)
+	// UpdateUsage persists re-parsed token usage (and optionally cost).
+	UpdateUsage(id int64, u UsageUpdate) error
 	Close() error
 }

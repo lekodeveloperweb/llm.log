@@ -24,8 +24,10 @@ func ResolveFormat(p Provider, path string) wire.Format {
 }
 
 var providers = map[string]Provider{}
+var byName = map[string]Provider{}
 
 func Register(p Provider) {
+	byName[p.Name()] = p
 	for _, d := range p.Domains() {
 		providers[d] = p
 	}
@@ -33,5 +35,12 @@ func Register(p Provider) {
 
 func Lookup(domain string) (Provider, bool) {
 	p, ok := providers[domain]
+	return p, ok
+}
+
+// ByName resolves a provider by its Name() — used when reading stored records,
+// which persist the provider name rather than the request host.
+func ByName(name string) (Provider, bool) {
+	p, ok := byName[name]
 	return p, ok
 }
