@@ -247,5 +247,9 @@ type Store interface {
 	PrunePreview(before time.Time) (PruneStats, error)
 	PruneBodies(before time.Time) (int64, error)
 	Vacuum() error
+	// ListWithNullCosts returns records whose total_cost is NULL (for backfill).
+	ListWithNullCosts(f ListFilter) ([]Record, error)
+	// UpdateCost sets the total_cost for a single record.
+	UpdateCost(id int64, cost float64) error
 	Close() error
 }

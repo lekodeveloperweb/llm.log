@@ -87,6 +87,31 @@ func scanRecords(rows *sql.Rows) ([]Record, error) {
 	return records, rows.Err()
 }
 
+// scanNullCostRows scans records that are known to have total_cost = NULL.
+// It skips the cost column since it's always nil, and only selects the
+// columns needed for cost backfill (no bodies).
+func scanNullCostRows(rows *sql.Rows) ([]Record, error) {
+	var records []Record
+	for rows.Next() {
+		var rec Record
+		var ts string
+		var streaming int
+		if err := rows.Scan(&rec.ID, &ts, &rec.Provider, &rec.Model, &rec.Endpoint, &rec.Source,
+			&rec.InputTokens, &rec.OutputTokens, &rec.CacheReadTokens, &rec.CacheWriteTokens,
+			&rec.DurationMs, &streaming, &rec.StatusCode); err != nil {
+			return nil, err
+		}
+		var err error
+		if rec.Timestamp, err = time.Parse(time.RFC3339, ts); err != nil {
+			return nil, fmt.Errorf("parse timestamp for record %d: %w", rec.ID, err)
+		}
+		rec.Streaming = streaming == 1
+		// total_cost is guaranteed NULL — leave as nil
+		records = append(records, rec)
+	}
+	return records, rows.Err()
+}
+
 // sourceFilter returns a SQL clause for filtering by source.
 // "cc:sub" -> exact match; "cc:" -> prefix match (all Claude Code).
 func sourceFilter(source string, args *[]any) string {

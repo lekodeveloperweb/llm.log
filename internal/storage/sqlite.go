@@ -318,6 +318,12 @@ func (s *SQLite) Vacuum() error {
 	return err
 }
 
+// UpdateCost sets the total_cost for a single record.
+func (s *SQLite) UpdateCost(id int64, cost float64) error {
+	_, err := s.db.Exec("UPDATE requests SET total_cost = ? WHERE id = ?", cost, id)
+	return err
+}
+
 func (s *SQLite) Close() error {
 	return s.db.Close()
 }

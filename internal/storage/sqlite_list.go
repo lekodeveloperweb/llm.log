@@ -239,3 +239,51 @@ func (s *SQLite) List(f ListFilter) (*ListResult, error) {
 	result.Items = items
 	return result, nil
 }
+
+// ListWithNullCosts returns records whose total_cost is NULL, filtered by the
+// same time range and tags as ListFilter. Used for backfilling costs after
+// pricing data changes (e.g., new model pricing added via patch file).
+func (s *SQLite) ListWithNullCosts(f ListFilter) ([]Record, error) {
+	var wheres []string
+	var args []any
+
+	if !f.From.IsZero() {
+		wheres = append(wheres, "timestamp >= ?")
+		args = append(args, f.From.UTC().Format(time.RFC3339))
+	}
+	if !f.To.IsZero() {
+		wheres = append(wheres, "timestamp <= ?")
+		args = append(args, f.To.UTC().Format(time.RFC3339))
+	}
+	if f.Provider != "" {
+		wheres = append(wheres, "provider = ?")
+		args = append(args, f.Provider)
+	}
+	if f.Model != "" {
+		wheres = append(wheres, "model = ?")
+		args = append(args, f.Model)
+	}
+
+	wheres = append(wheres, "total_cost IS NULL")
+
+	whereClause := "1=1"
+	if len(wheres) > 0 {
+		whereClause = strings.Join(wheres, " AND ")
+	}
+
+	query := fmt.Sprintf(`
+		SELECT id, timestamp, provider, model, endpoint, source,
+			input_tokens, output_tokens, cache_read_tokens, cache_write_tokens,
+			duration_ms, streaming, status_code
+		FROM requests
+		WHERE %s
+		ORDER BY id ASC`, whereClause)
+
+	rows, err := s.db.Query(query, args...)
+	if err != nil {
+		return nil, fmt.Errorf("null-cost list: %w", err)
+	}
+	defer rows.Close()
+
+	return scanNullCostRows(rows)
+}

@@ -187,6 +187,18 @@ var runCmd = &cobra.Command{
 		go priceDB.UpdateIfStale()
 		priceDB.StartAutoUpdate()
 
+		// Backfill costs for past records with missing pricing (e.g., new patch
+		// file models). Runs before the proxy starts so the dashboard reflects
+		// updated totals from the very first page load.
+		go func() {
+			updated, err := priceDB.BackfillCosts(store)
+			if err != nil {
+				log.Printf("warning: backfill failed: %v", err)
+			} else if updated > 0 {
+				log.Printf("backfill complete: %d records updated", updated)
+			}
+		}()
+
 		// Create proxy
 		p, err := proxy.New(proxyAddr, dir, store, priceDB)
 		if err != nil {

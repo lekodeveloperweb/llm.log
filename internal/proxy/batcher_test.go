@@ -62,7 +62,11 @@ func (m *mockStore) Filters(_, _ time.Time) (*storage.FilterOptions, error) {
 func (m *mockStore) MaxID() (int64, error)                  { return 0, nil }
 func (m *mockStore) PruneBodies(_ time.Time) (int64, error) { return 0, nil }
 func (m *mockStore) Vacuum() error                          { return nil }
-func (m *mockStore) Close() error                           { return nil }
+func (m *mockStore) ListWithNullCosts(_ storage.ListFilter) ([]storage.Record, error) {
+	return nil, nil
+}
+func (m *mockStore) UpdateCost(_ int64, _ float64) error { return nil }
+func (m *mockStore) Close() error                        { return nil }
 
 func (m *mockStore) count() int {
 	m.mu.Lock()

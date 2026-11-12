@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/lanesket/llm.log/internal/provider/wire"
+	"github.com/lanesket/llm.log/internal/storage"
 )
 
 const (
@@ -98,24 +99,27 @@ func (db *DB) Cost(providerName, model string, r *wire.Result, multiplier float6
 	}
 	p := db.prices[key]
 
-	uncached := float64(max(0, r.InputTokens-r.CacheReadTokens-r.CacheWriteTokens))
-	textInput := uncached
-	textOutput := float64(r.OutputTokens)
+	cost := db.calculateCost(p, float64(r.InputTokens-r.CacheReadTokens-r.CacheWriteTokens),
+		float64(r.OutputTokens), r.CacheReadTokens, r.CacheWriteTokens,
+		r.AudioInputTokens, r.AudioOutputTokens, r.WebSearchRequests,
+		multiplier, cacheTTL1h)
+	return &cost
+}
 
-	// Separate audio tokens from text tokens (OpenAI audio models).
-	// Audio and cached tokens are disjoint subsets of prompt_tokens in OpenAI's API:
-	// prompt_tokens = text_tokens + audio_tokens, cached_tokens ⊆ prompt_tokens.
-	// When both are present, audio tokens reduce the uncached text portion.
-	// Ref: https://platform.openai.com/docs/guides/audio
-	if p.AudioInputPerMTok > 0 && r.AudioInputTokens > 0 {
-		textInput = max(0, uncached-float64(r.AudioInputTokens))
+// calculateCost is the shared cost computation used by both Cost() and
+// BackfillCosts(). uncachedInput is already (input - cacheRead - cacheWrite).
+func (db *DB) calculateCost(p *Price, uncachedInput float64, textOutput float64,
+	cacheReadTokens, cacheWriteTokens, audioInput, audioOutput, webSearchRequests int,
+	multiplier float64, cacheTTL1h bool,
+) float64 {
+	textInput := uncachedInput
+	if p.AudioInputPerMTok > 0 && audioInput > 0 {
+		textInput = max(0, uncachedInput-float64(audioInput))
 	}
-	if p.AudioOutputPerMTok > 0 && r.AudioOutputTokens > 0 {
-		textOutput = max(0, float64(r.OutputTokens-r.AudioOutputTokens))
+	if p.AudioOutputPerMTok > 0 && audioOutput > 0 {
+		textOutput = max(0, textOutput-float64(audioOutput))
 	}
 
-	// Cache write rate: 1h TTL uses 2x input instead of default 1.25x.
-	// Ref: https://platform.claude.com/docs/en/about-claude/pricing#prompt-caching
 	cacheWriteRate := p.CacheWritePerMTok
 	if cacheTTL1h && p.InputPerMTok > 0 {
 		cacheWriteRate = p.InputPerMTok * 2.0
@@ -123,20 +127,18 @@ func (db *DB) Cost(providerName, model string, r *wire.Result, multiplier float6
 
 	cost := textInput*p.InputPerMTok/1_000_000 +
 		textOutput*p.OutputPerMTok/1_000_000 +
-		float64(r.CacheReadTokens)*p.CacheReadPerMTok/1_000_000 +
-		float64(r.CacheWriteTokens)*cacheWriteRate/1_000_000 +
-		float64(r.AudioInputTokens)*p.AudioInputPerMTok/1_000_000 +
-		float64(r.AudioOutputTokens)*p.AudioOutputPerMTok/1_000_000
+		float64(cacheReadTokens)*p.CacheReadPerMTok/1_000_000 +
+		float64(cacheWriteTokens)*cacheWriteRate/1_000_000 +
+		float64(audioInput)*p.AudioInputPerMTok/1_000_000 +
+		float64(audioOutput)*p.AudioOutputPerMTok/1_000_000
 
-	// Apply request-level price multiplier. 1.0 = identity (no change).
 	if multiplier != 1.0 {
 		cost *= multiplier
 	}
 
-	// Web search is a flat per-request fee, not affected by token multipliers.
-	cost += float64(r.WebSearchRequests) * webSearchCostPerRequest
+	cost += float64(webSearchRequests) * webSearchCostPerRequest
 
-	return &cost
+	return cost
 }
 
 // lookupKey finds the best matching pricing key for a model name.
@@ -275,6 +277,74 @@ func (db *DB) StartAutoUpdate() {
 			db.UpdateIfStale()
 		}
 	}()
+}
+
+// backfiller is the subset of storage.Store needed for cost backfill.
+type backfiller interface {
+	ListWithNullCosts(f storage.ListFilter) ([]storage.Record, error)
+	UpdateCost(id int64, cost float64) error
+}
+
+// BackfillCosts recalculates and saves total_cost for all records that have
+// NULL/empty cost. It batches updates in groups of 500 to avoid long
+// transactions on large datasets. Returns the number of records updated.
+func (db *DB) BackfillCosts(store backfiller) (int, error) {
+	if store == nil {
+		return 0, nil
+	}
+
+	batchSize := 500
+	updated := 0
+
+	for {
+		records, err := store.ListWithNullCosts(storage.ListFilter{})
+		if err != nil {
+			return updated, fmt.Errorf("backfill query: %w", err)
+		}
+		if len(records) == 0 {
+			break
+		}
+
+		if len(records) > batchSize {
+			records = records[:batchSize]
+		}
+
+		var updateIDs []int64
+		var updateCosts []float64
+
+		for _, rec := range records {
+			cost := db.Cost(rec.Provider, rec.Model, &wire.Result{
+				InputTokens:       rec.InputTokens,
+				OutputTokens:      rec.OutputTokens,
+				CacheReadTokens:   rec.CacheReadTokens,
+				CacheWriteTokens:  rec.CacheWriteTokens,
+				AudioInputTokens:  0,
+				AudioOutputTokens: 0,
+				WebSearchRequests: 0,
+			}, 1.0, false)
+			if cost != nil {
+				updateIDs = append(updateIDs, rec.ID)
+				updateCosts = append(updateCosts, *cost)
+			}
+		}
+
+		for i := range updateIDs {
+			if err := store.UpdateCost(updateIDs[i], updateCosts[i]); err != nil {
+				log.Printf("warning: backfill update cost for record %d: %v", updateIDs[i], err)
+			} else {
+				updated++
+			}
+		}
+
+		if len(records) < batchSize {
+			break
+		}
+	}
+
+	if updated > 0 {
+		log.Printf("backfill: updated %d records with new pricing data", updated)
+	}
+	return updated, nil
 }
 
 func (db *DB) loadCache() {
