@@ -21,6 +21,40 @@ const (
 	maxCacheAge = 24 * time.Hour
 )
 
+// localPrices are hard-coded prices for local models that are always merged
+// into the pricing database after any fetch or cache load. They are also
+// written back into prices.json so they persist across restarts.
+var localPrices = map[string]Price{
+	"beamster/Qwen3.8-Flash-Next-Sushi-STQ-2.75bpw": {
+		InputPerMTok:      0.15,
+		OutputPerMTok:     0.45,
+		CacheReadPerMTok:  0.016,
+		CacheWritePerMTok: 0.20,
+	},
+	"qwen3.6-35b-a3b": {
+		InputPerMTok:      0.10,
+		OutputPerMTok:     0.89,
+		CacheReadPerMTok:  0.035,
+		CacheWritePerMTok: 0,
+	},
+	"gpt-oss-20b-MXFP4-Q8": {
+		InputPerMTok:      0.03,
+		OutputPerMTok:     0.14,
+		CacheReadPerMTok:  0.019,
+		CacheWritePerMTok: 0,
+	},
+}
+
+// providerJSON / modelJSON are used when re-serializing prices.json
+type providerJSON struct {
+	ID     string     `json:"id"`
+	Models []modelJSON `json:"models"`
+}
+type modelJSON struct {
+	ID     string      `json:"id"`
+	Prices interface{} `json:"prices"`
+}
+
 // Price holds per-token pricing for a model.
 type Price struct {
 	InputPerMTok       float64
@@ -233,8 +267,13 @@ func (db *DB) Update() error {
 		return err
 	}
 
+	// Serialize the merged prices (upstream + local) back to the cache file.
 	cachePath := filepath.Join(db.dir, cacheFile)
-	if err := os.WriteFile(cachePath, data, 0644); err != nil {
+	cacheData, err := db.marshal()
+	if err != nil {
+		return fmt.Errorf("marshal prices: %w", err)
+	}
+	if err := os.WriteFile(cachePath, cacheData, 0644); err != nil {
 		log.Printf("warning: failed to cache pricing data: %v", err)
 	}
 
@@ -320,6 +359,14 @@ func (db *DB) parse(data []byte) error {
 			}
 		}
 	}
+
+	// Always merge in hard-coded local model prices (won't overwrite existing entries).
+	for id, p := range localPrices {
+		if _, exists := db.prices[id]; !exists {
+			db.prices[id] = &p
+		}
+	}
+
 	return nil
 }
 
@@ -341,4 +388,48 @@ func extractPrice(raw json.RawMessage) float64 {
 		return tiered.Base
 	}
 	return 0
+}
+
+// marshal serializes db.prices back to the upstream genai-prices JSON format.
+func (db *DB) marshal() ([]byte, error) {
+	db.mu.RLock()
+	defer db.mu.RUnlock()
+
+	// Group models by the "vendor/" prefix of their keys to produce a provider
+	// array similar to the upstream format.
+	groups := make(map[string][]string)
+	for id := range db.prices {
+		vendor := "local"
+		if i := strings.LastIndex(id, "/"); i >= 0 {
+			vendor = id[:i]
+		}
+		groups[vendor] = append(groups[vendor], id)
+	}
+
+	var providers []providerJSON
+	for vendor, ids := range groups {
+		var models []modelJSON
+		for _, id := range ids {
+			p := db.prices[id]
+			models = append(models, modelJSON{
+				ID: id,
+				Prices: struct {
+					InputMTok       interface{} `json:"input_mtok"`
+					OutputMTok      interface{} `json:"output_mtok"`
+					CacheReadMTok   interface{} `json:"cache_read_mtok"`
+					CacheWriteMTok  interface{} `json:"cache_write_mtok"`
+					InputAudioMTok  interface{} `json:"-"`
+					OutputAudioMTok interface{} `json:"-"`
+				}{
+					InputMTok:     p.InputPerMTok,
+					OutputMTok:    p.OutputPerMTok,
+					CacheReadMTok: p.CacheReadPerMTok,
+					CacheWriteMTok: p.CacheWritePerMTok,
+				},
+			})
+		}
+		providers = append(providers, providerJSON{ID: vendor, Models: models})
+	}
+
+	return json.Marshal(providers)
 }
