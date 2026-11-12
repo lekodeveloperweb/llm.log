@@ -1,0 +1,22 @@
+# Local model price overrides.
+# Models listed here are merged into the pricing database after any upstream
+# fetch or cache load. Existing entries are not overwritten.
+#
+# Path: ~/.llm-log/prices.patch.yaml
+#
+# Fields (all per-MTok in USD):
+#   input_mtok         — input token price
+#   output_mtok        — output token price
+#   cache_read_mtok    — cached input token price (optional, default 0)
+#   cache_write_mtok   — cached write token price (optional, default 0)
+#   input_audio_mtok   — audio input token price (optional, default 0)
+#   output_audio_mtok  — audio output token price (optional, default 0)
+#
+# Model IDs can include a vendor prefix (e.g. "gpt-oss-20b").
+
+models:
+  <model_id>:
+    input_mtok: 0
+    output_mtok: 0
+    cache_read_mtok: 0
+    cache_write_mtok: 0

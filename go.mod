@@ -9,6 +9,7 @@ require (
 	github.com/elazarl/goproxy v1.8.2
 	github.com/guptarohit/asciigraph v0.8.1
 	github.com/spf13/cobra v1.10.2
+	gopkg.in/yaml.v3 v3.0.1
 	modernc.org/sqlite v1.46.1
 )
 

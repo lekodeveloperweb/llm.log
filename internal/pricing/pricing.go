@@ -21,33 +21,9 @@ const (
 	maxCacheAge = 24 * time.Hour
 )
 
-// localPrices are hard-coded prices for local models that are always merged
-// into the pricing database after any fetch or cache load. They are also
-// written back into prices.json so they persist across restarts.
-var localPrices = map[string]Price{
-	"beamster/Qwen3.8-Flash-Next-Sushi-STQ-2.75bpw": {
-		InputPerMTok:      0.15,
-		OutputPerMTok:     0.45,
-		CacheReadPerMTok:  0.016,
-		CacheWritePerMTok: 0.20,
-	},
-	"qwen3.6-35b-a3b": {
-		InputPerMTok:      0.10,
-		OutputPerMTok:     0.89,
-		CacheReadPerMTok:  0.035,
-		CacheWritePerMTok: 0,
-	},
-	"gpt-oss-20b-MXFP4-Q8": {
-		InputPerMTok:      0.03,
-		OutputPerMTok:     0.14,
-		CacheReadPerMTok:  0.019,
-		CacheWritePerMTok: 0,
-	},
-}
-
 // providerJSON / modelJSON are used when re-serializing prices.json
 type providerJSON struct {
-	ID     string     `json:"id"`
+	ID     string      `json:"id"`
 	Models []modelJSON `json:"models"`
 }
 type modelJSON struct {
@@ -360,10 +336,15 @@ func (db *DB) parse(data []byte) error {
 		}
 	}
 
-	// Always merge in hard-coded local model prices (won't overwrite existing entries).
-	for id, p := range localPrices {
-		if _, exists := db.prices[id]; !exists {
-			db.prices[id] = &p
+	// Always merge in patch-file model prices (won't overwrite existing entries).
+	patches, err := db.loadPatch()
+	if err != nil {
+		log.Printf("warning: failed to load price patch: %v", err)
+	} else if patches != nil {
+		for id, p := range patches {
+			if _, exists := db.prices[id]; !exists {
+				db.prices[id] = p
+			}
 		}
 	}
 
@@ -421,9 +402,9 @@ func (db *DB) marshal() ([]byte, error) {
 					InputAudioMTok  interface{} `json:"-"`
 					OutputAudioMTok interface{} `json:"-"`
 				}{
-					InputMTok:     p.InputPerMTok,
-					OutputMTok:    p.OutputPerMTok,
-					CacheReadMTok: p.CacheReadPerMTok,
+					InputMTok:      p.InputPerMTok,
+					OutputMTok:     p.OutputPerMTok,
+					CacheReadMTok:  p.CacheReadPerMTok,
 					CacheWriteMTok: p.CacheWritePerMTok,
 				},
 			})
